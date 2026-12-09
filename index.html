@@ -40,6 +40,7 @@ button.g{background:transparent;color:var(--ac);border:1px solid var(--ac)}
 ol{margin:6px 0 0;padding-left:22px;color:var(--mu);font-size:13px}
 .e{color:var(--mu);padding:40px 0;text-align:center}
 #sx,#ta{display:none!important}
+#toast{pointer-events:none;position:fixed;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:50;background:#161a2b;color:#fff;border-radius:10px;padding:10px 14px;font-size:14px;box-shadow:0 4px 18px #0006}
 </style>
 </head>
 <body>
@@ -92,11 +93,13 @@ ol{margin:6px 0 0;padding-left:22px;color:var(--mu);font-size:13px}
   <p class="s" id="rvt"></p>
   <div id="rvl"></div>
   <button id="ap" style="margin-top:8px;width:100%">Áp dụng các vùng đang bật</button>
+  <button class="g" id="rx" style="margin-top:8px;width:100%">+ Kéo chọn vùng chữ bị sót</button>
   <button class="g" id="rc" style="margin-top:8px;width:100%">Huỷ bước duyệt</button>
  </div>
  <div class="e" id="em">Ảnh sẽ hiện ở đây.</div>
  <img id="res" alt="Ảnh kết quả" hidden>
  <canvas id="sel" hidden></canvas>
+ <div id="toast" role="status" hidden></div>
  <a id="dl" class="b" hidden>Tải ảnh PNG</a>
  <small>Nếu nút tải không chạy: nhấn chuột phải (hoặc giữ ngón tay) lên ảnh rồi chọn Lưu ảnh.</small>
 </div>
@@ -104,7 +107,7 @@ ol{margin:6px 0 0;padding-left:22px;color:var(--mu);font-size:13px}
 <script>
 const $=id=>document.getElementById(id);
 let src=null,fontName='VNFComic',nf=0,S=null,url=null,tm=0,pick=false,dr=null,RV=null,tapAdd=false;
-const log=t=>$('st').textContent=t,tick=()=>new Promise(r=>setTimeout(r,30)),lazy=()=>{clearTimeout(tm);tm=setTimeout(render,50)},short=t=>t.length>40?t.slice(0,40)+'…':t;
+let tt=0;const log=t=>{$('st').textContent=t;const o=$('toast');o.textContent=t;o.hidden=false;clearTimeout(tt);tt=setTimeout(()=>o.hidden=true,5000)},tick=()=>new Promise(r=>setTimeout(r,30)),lazy=()=>{clearTimeout(tm);tm=setTimeout(render,50)},short=t=>t.length>40?t.slice(0,40)+'…':t;
 
 // 5 font đóng gói sẵn do người dùng gửi (đã thay toàn bộ danh sách font cũ);
 // cả 5 đều đủ dấu tiếng Việt. 'VNFComic' là font mặc định.
@@ -112,12 +115,16 @@ let LB;const R=f=>f==='E'?$('fe').value:f,AE=t=>/!/.test(t||'')?'E':'';
 function bake(b){const x=S.base.getContext('2d'),id=x.getImageData(0,0,S.base.width,S.base.height);wipe(id,b);x.putImageData(id,0,0);b.pending=0}
 function addReview(X,Y){
   const nb=detectTap(X,Y,RV.c);
-  if(!nb)return log('Không thấy chữ ở chỗ chạm. Chạm vào giữa bóng thoại, hoặc bấm Áp dụng rồi dùng “+ Thêm bóng thoại” để kéo khung.');
-  const dup=RV.bs.findIndex(a=>ovl(a,nb)>.5*Math.min(a.w*a.h,nb.w*nb.h));
+  if(!nb)return log('Không thấy chữ ở chỗ chạm. Bấm “+ Kéo chọn vùng chữ bị sót” rồi kéo khung quanh chữ.');
+  const tx=q=>({x:q.x+q.tb.x0,y:q.y+q.tb.y0,w:q.tb.x1-q.tb.x0,h:q.tb.y1-q.tb.y0}),t=tx(nb),dup=RV.bs.findIndex(a=>{const q=tx(a);return ovl(q,t)>.5*Math.min(q.w*q.h,t.w*t.h)});
   if(dup>=0){RV.on[dup]=true;return drawReview()}
+  putReview(nb);
+}
+function addReviewRect(x0,y0,x1,y1){putReview(manualShape(RV.c,Math.round(x0),Math.round(y0),Math.round(x1),Math.round(y1)))}
+function putReview(nb){
   nb.pending=0;
   const z=RV.bs.map((b,i)=>({b,on:RV.on[i],f:RV.f[i],o:RV.ocr&&RV.ocr[i]}));z.push({b:nb,on:true,f:null,o:''});
-  const q=order(z.map(e=>e.b),$('rd').value==='rtl').map(b=>z.find(e=>e.b===b));
+  const q=panelOrder(z.map(e=>e.b),$('rd').value==='rtl',RV.c.getContext('2d').getImageData(0,0,RV.c.width,RV.c.height)).map(b=>z.find(e=>e.b===b));
   RV.bs=q.map(e=>e.b);RV.on=q.map(e=>e.on);RV.f=q.map(e=>e.f);if(RV.ocr)RV.ocr=q.map(e=>e.o);
   drawReview();log('Đã thêm bóng '+(RV.bs.indexOf(nb)+1)+', lời thoại được xếp lại theo thứ tự đọc.');
 }
@@ -590,7 +597,7 @@ function order(bs,rtl){
 // xoá chữ cũ: tô màu nền của bóng thoại (trắng, vàng, hồng...) lên toàn bộ ruột bóng thoại
 function wipe(id,b){
   const d=id.data,W=id.width,f=b.fl||[255,255,255];
-  for(let y=0;y<b.h;y++)for(let x=0;x<b.w;x++)if(b.F[y*b.w+x]){const i=((y+b.y)*W+x+b.x)*4;d[i]=f[0];d[i+1]=f[1];d[i+2]=f[2]}
+  for(let y=0;y<b.h;y++)for(let x=0;x<b.w;x++)if((b.E||b.F)[y*b.w+x]){const i=((y+b.y)*W+x+b.x)*4;d[i]=f[0];d[i+1]=f[1];d[i+2]=f[2]}
 }
 
 function wrap(ctx,t,mw){
@@ -601,11 +608,16 @@ function wrap(ctx,t,mw){
 
 // tìm cỡ chữ lớn nhất sao cho từng dòng chữ nằm trọn trong hình bóng thoại
 function fit(ctx,t,b,o){
+  // chữ hét kéo dài trong khung cao hẹp: xếp dọc từng chữ cái để không bị tí hon
+  const re=/(\p{L})\1\1/iu;t=t.normalize('NFC');
+  if(b.tb&&!t.includes('|')&&b.tb.y1-b.tb.y0>2.5*(b.tb.x1-b.tb.x0)&&re.test(t))t=t.split(/\s+/).flatMap(w=>re.test(w)?w.match(/[!?….~]+|./gu):[w]).join('|');
   const W=b.w+1,I=new Int32Array(W*(b.h+1));
   for(let y=0;y<b.h;y++){let r=0;for(let x=0;x<b.w;x++){r+=b.F[y*b.w+x]?0:1;I[(y+1)*W+x+1]=I[y*W+x+1]+r}}
   const out=(x0,y0,x1,y1)=>{x0=Math.round(x0);y0=Math.round(y0);x1=Math.round(x1);y1=Math.round(y1);if(x0<0||y0<0||x1>b.w||y1>b.h)return 1;return I[y1*W+x1]-I[y0*W+x1]-I[y1*W+x0]+I[y0*W+x0]};
-  const cx=(b.tb.x0+b.tb.x1)/2,cy=(b.tb.y0+b.tb.y1)/2,ps=t.split('|'),sh=[];
-  for(let i=-4;i<=4;i++)for(let j=-4;j<=4;j++)sh.push([i,j]);
+  // căn theo trọng tâm lòng bóng thoại chứ không theo chỗ chữ Nhật cũ
+  let sx=0,sy=0,n=0;for(let k=0;k<b.F.length;k++)if(b.F[k]){sx+=k%b.w;sy+=k/b.w|0;n++}
+  const cx=n?sx/n:b.w/2,cy=n?sy/n:b.h/2,ps=t.split('|'),sh=[];
+  for(let i=-2;i<=2;i++)for(let j=-1;j<=1;j++)sh.push([i,j]);
   sh.sort((p,q)=>p[0]**2+p[1]**2-q[0]**2-q[1]**2);
   for(let s=Math.min(o.max||Math.max(10,Math.round(b.med*2.2)),Math.floor(b.h*.6));s>=7;s--){
     ctx.font=s+'px '+R(o.font)+',VNFComic';
@@ -614,7 +626,7 @@ function fit(ctx,t,b,o){
       const ls=ps.flatMap(p=>wrap(ctx,p.trim(),b.w*f)),ws=ls.map(l=>ctx.measureText(l).width),H=ls.length*lh;
       for(const[i,j]of sh){
         const ax=cx+i*b.w/16,ay=cy+j*b.h/16;let ok=1;
-        for(let k=0;k<ls.length&&ok;k++){const y=ay-H/2+k*lh;if(out(ax-ws[k]/2-2,y-1,ax+ws[k]/2+2,y+lh+1))ok=0}
+        for(let k=0;k<ls.length&&ok;k++){const y=ay-H/2+k*lh;const g=Math.max(3,s*.4);if(out(ax-ws[k]/2-g,y-(k?1:g/2),ax+ws[k]/2+g,y+lh+(k<ls.length-1?1:g/2)))ok=0}
         if(ok)return{s,ls,ax,ay,lh};
       }
     }
@@ -710,12 +722,11 @@ const find=(c,id)=>{
   // vùng rất dẹt (dài gấp 4 lần chiều kia) thường là biển hiệu/bảng chữ in trên cảnh vẽ, không phải bóng thoại
   all.forEach(b=>{if(Math.max(b.w/b.h,b.h/b.w)>4)b.low=1});
   const cb=bubblesCol(id,N*.002).filter(b=>!all.some(a=>ovl(a,b)>.5*Math.min(a.w*a.h,b.w*b.h)));
-  const T=textBlocks(id,false),same=(a,t)=>ovl(a,t)>.3*Math.min(a.w*a.h,t.w*t.h);
-  const sure=all.concat(cb).filter(a=>!a.low||!T.some(t=>same(a,t)));
-  const bs=order(sure.concat(T.filter(t=>!sure.some(a=>same(a,t)))),$('rd').value==='rtl');
+  const TX=textBlocks(id,false),same=(a,t)=>ovl(a,t)>.3*Math.min(a.w*a.h,t.w*t.h);
+  const bs=panelOrder(TX,$('rd').value==='rtl',id);
   let sx=[];
   sx=sx.filter((s,i)=>!sx.some((t,j)=>j<i&&ovl(s,t)>.5*Math.min(s.w*s.h,t.w*t.h)));
-  return{bs,sx,ti:findTitle(id,bs)};
+  return{bs,sx,ti:null};
 };
 const rect=(f,c)=>{const m=f.m,x0=Math.max(0,f.x-m),y0=Math.max(0,f.y-m),x1=Math.min(c.width,f.x+f.w+m),y1=Math.min(c.height,f.y+f.h+m);return{x:x0,y:y0,w:Math.max(4,x1-x0),h:Math.max(4,y1-y0)}};
 
@@ -985,31 +996,52 @@ function compBoxes(lab,w,h){
   }
   return[...box.values()].map(c=>({x0:c.x0,y0:c.y0,x1:c.x1,y1:c.y1,a:c.a,w:c.x1-c.x0+1,h:c.y1-c.y0+1}));
 }
+// dò hai lượt (có và không tỉa mảnh vụn cạnh hình vẽ) rồi gộp, để không sót câu
 function textBlocks(id,loose){
+  const tx=b=>({x:b.x+b.tb.x0,y:b.y+b.tb.y0,w:b.tb.x1-b.tb.x0,h:b.tb.y1-b.tb.y0}),out=textPass(id,loose,true);
+  for(const b of[...textPass(id,loose,false),...textPass(id,loose,false,16),...textPass(id,loose,true,16)]){const t=tx(b),hit=out.filter(a=>{const q=tx(a);return ovl(q,t)>.3*Math.min(q.w*q.h,t.w*t.h)});
+    if(!hit.length)out.push(b);else if(hit.length===1&&t.w*t.h>tx(hit[0]).w*tx(hit[0]).h)out[out.indexOf(hit[0])]=b}
+  return out;
+}
+function textPass(id,loose,trim,gap=11){
   const W=id.width,H=id.height,d=id.data,N=W*H,u=Math.max(.5,W/760);
   const dark=new Uint8Array(N),white=new Uint8Array(N),own=new Int32Array(N),C=[],G=[];
-  for(let i=0;i<N;i++){const L=.3*d[i*4]+.6*d[i*4+1]+.1*d[i*4+2];dark[i]=L<140;white[i]=L>190}
-  const seen=new Uint8Array(N);
+  for(let i=0;i<N;i++){const L=.3*d[i*4]+.6*d[i*4+1]+.1*d[i*4+2];dark[i]=L<170;white[i]=L>200}
+  const seen=new Uint8Array(N),K=[];
   for(let i=0;i<N;i++){if(!dark[i]||seen[i])continue;
     const px=[i];seen[i]=1;let x0=W,y0=H,x1=0,y1=0;
     for(let n=0;n<px.length;n++){const k=px[n],x=k%W,y=k/W|0;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);
       for(let b=-1;b<=1;b++)for(let a=-1;a<=1;a++){const X=x+a,Y=y+b,j=Y*W+X;if(X>=0&&Y>=0&&X<W&&Y<H&&dark[j]&&!seen[j]){seen[j]=1;px.push(j)}}}
     const w=x1-x0+1,h=y1-y0+1,m=Math.max(w,h);
-    if(m>27*u||px.length<4||(m>12*u&&(m/Math.min(w,h)>4.5||px.length<.2*w*h)))continue;
+    if(h>60*u&&h>4*w&&w>=2)K.push({x:(x0+x1)/2,y0,y1});
+    if(m>(loose?120:100)*u||px.length<4||(m>26*u&&(m/Math.min(w,h)>4.5||px.length<.15*w*h)))continue;
+    // chữ thoại luôn nằm trên nền trắng sạch: viền quanh nét phải trắng, ít xám
+    const o=Math.max(3,Math.round(m*.15));let t=0,wn=0,gr=0;
+    for(let y=y0-o;y<=y1+o;y++)for(let x=x0-o;x<=x1+o;x++){if(x<0||y<0||x>=W||y>=H||(x>=x0&&x<=x1&&y>=y0&&y<=y1))continue;const j=y*W+x;t++;wn+=white[j];gr+=!white[j]&&!dark[j]}
+    if(wn+gr&&wn<.55*(wn+gr))continue;
     C.push({x0,y0,x1,y1});for(const k of px)own[k]=1}
-  const up=C.map((c,i)=>i),root=i=>{while(up[i]!==i)i=up[i]=up[up[i]];return i},g=6*u,gx=11*u;
+  // bỏ mảnh vụn nằm sát nét vẽ lớn, nếu không chúng nối chữ với hình thành một cụm
+  for(let i=trim?C.length-1:-1;i>=0;i--){const c=C[i],p=Math.round(5*u);let big=0,t=0;
+    for(let y=Math.max(0,c.y0-p);y<=Math.min(H-1,c.y1+p);y++)for(let x=Math.max(0,c.x0-p);x<=Math.min(W-1,c.x1+p);x++){const j=y*W+x;t++;big+=dark[j]&&!own[j]}
+    if(big>.07*t)C.splice(i,1)}
+  const up=C.map((c,i)=>i),root=i=>{while(up[i]!==i)i=up[i]=up[up[i]];return i},g=12*u,gx=gap*u;
   for(let i=0;i<C.length;i++)for(let j=i+1;j<C.length;j++){const a=C[i],b=C[j];
-    if(Math.max(a.x0,b.x0)-Math.min(a.x1,b.x1)<=gx&&Math.max(a.y0,b.y0)-Math.min(a.y1,b.y1)<=g)up[root(i)]=root(j)}
+    const z=Math.min(Math.max(a.x1-a.x0,a.y1-a.y0),Math.max(b.x1-b.x0,b.y1-b.y0));
+    if(Math.max(a.x0,b.x0)-Math.min(a.x1,b.x1)<=Math.max(gx,.3*z)&&Math.max(a.y0,b.y0)-Math.min(a.y1,b.y1)<=Math.max(g,.5*z))up[root(i)]=root(j)}
   const M=new Map();C.forEach((c,i)=>{const r=root(i),b=M.get(r);if(!b)M.set(r,{...c,n:1});else{b.x0=Math.min(b.x0,c.x0);b.y0=Math.min(b.y0,c.y0);b.x1=Math.max(b.x1,c.x1);b.y1=Math.max(b.y1,c.y1);b.n++}});
   const frac=(x0,y0,x1,y1,f)=>{let s=0,t=0;for(let y=Math.max(0,y0);y<=Math.min(H-1,y1);y++)for(let x=Math.max(0,x0);x<=Math.min(W-1,x1);x++){t++;s+=f(y*W+x)}return t?s/t:1};
   const isW=i=>white[i],isD=i=>dark[i],isBig=i=>dark[i]&&!own[i];
   for(const b of M.values()){
     const bw=b.x1-b.x0+1,bh=b.y1-b.y0+1,p=Math.round(5*u);
-    if(bw>.35*W||bh>.3*H||bw<10*u||bh<(loose?14:38)*u||b.n<(loose?2:5))continue;
+    if(bw>.4*W||bh>.75*H||bw<(loose?8:15)*u||(bh<(loose?14:30)*u||b.n<2)&&!(bh>=18*u&&bw>=15*u))continue;
     const ink=frac(b.x0,b.y0,b.x1,b.y1,isD),wh=frac(b.x0,b.y0,b.x1,b.y1,isW),big=frac(b.x0,b.y0,b.x1,b.y1,isBig);
     const ring=(frac(b.x0-p,b.y0-p,b.x1+p,b.y0-1,isW)+frac(b.x0-p,b.y1+1,b.x1+p,b.y1+p,isW)+frac(b.x0-p,b.y0,b.x0-1,b.y1,isW)+frac(b.x1+1,b.y0,b.x1+p,b.y1,isW))/4;
-    b.q=[ink,wh,big,ring].map(v=>+v.toFixed(2));
-    if(ink<.07||ink>.45||wh<(loose?.45:.55)||big>(loose?.12:.04)||ring<(loose?.55:.8))continue;
+    const gray=frac(b.x0,b.y0,b.x1,b.y1,i=>!white[i]&&!dark[i]);
+    b.q=[ink,wh,big,ring,gray].map(v=>+v.toFixed(2));
+    // quanh chữ trong bóng gần như không có nét nào khác; chữ hét cỡ lớn được nới hơn
+    const p10=Math.round(10*u),area=(bw+2*p10)*(bh+2*p10),near=(frac(b.x0-p10,b.y0-p10,b.x1+p10,b.y1+p10,isD)*area-ink*bw*bh)/(area-bw*bh);
+    const one=b.n===1&&ring>=.9;
+    if((!loose&&ink>.4&&near>.15&&bh<150*u)||ink<.07||ink>(loose?.75:one?.85:.7)||wh<(loose?.25:one?.15:.28)||gray>(loose?.2:.12)||big>(loose?.15:.05)||ring<(loose?.55:.72)||(!loose&&near>(bh>=100*u||b.n>=8?.25:.05)))continue;
     // nới khung chữ ra phần nền trắng xung quanh để chữ Việt có chỗ nằm ngang
     let r=[b.x0-2,b.y0-2,b.x1+2,b.y1+2];r=[Math.max(0,r[0]),Math.max(0,r[1]),Math.min(W-1,r[2]),Math.min(H-1,r[3])];
     const lim=[.5*bw+8*u,.12*bh+4*u,.5*bw+8*u,.12*bh+4*u],got=[0,0,0,0];
@@ -1017,21 +1049,97 @@ function textBlocks(id,loose){
       for(let s=0;s<4;s++){const v=r[s]+(s<2?-1:1);if(got[s]>=lim[s]||v<0||v>=(s%2?H:W))continue;
         const bad=s%2?frac(r[0],v,r[2],v,isD):frac(v,r[1],v,r[3],isD);
         if(bad<=.02){r[s]=v;got[s]++;more=true}}}
-    G.push({r,t:[b.x0,b.y0,b.x1,b.y1]});
+    const z=C.filter(c=>c.x0>=b.x0&&c.x1<=b.x1&&c.y0>=b.y0&&c.y1<=b.y1).map(c=>Math.max(c.x1-c.x0,c.y1-c.y0)).sort((p,q)=>p-q);
+    G.push({r,t:[b.x0,b.y0,b.x1,b.y1],med:Math.round(Math.max(9*u,.5*(z[z.length*3>>2]||0)))});
   }
   // các cột chữ có khung chạm nhau là cùng một bóng thoại
   const join=(p,q)=>p.map((v,k)=>k<2?Math.min(v,q[k]):Math.max(v,q[k]));
   for(let i=0;i<G.length;i++)for(let j=i+1;j<G.length;j++){const a=G[i].r,c=G[j].r;
-    if(a[0]<=c[2]&&c[0]<=a[2]&&a[1]<=c[3]&&c[1]<=a[3]){G[i]={r:join(a,c),t:join(G[i].t,G[j].t)};G.splice(j,1);j=i}}
-  return G.map(({r:[x,y,x1,y1],t})=>{const w=x1-x+1,h=y1-y+1;
-    return{x,y,w,h,F:new Uint8Array(w*h).fill(1),H:new Uint8Array(w*h),med:Math.round(9*u),fl:[255,255,255],tb:{x0:t[0]-x,y0:t[1]-y,x1:t[2]-x,y1:t[3]-y}}});
+    if(a[0]<=c[2]&&c[0]<=a[2]&&a[1]<=c[3]&&c[1]<=a[3]){G[i]={r:join(a,c),t:join(G[i].t,G[j].t),med:Math.max(G[i].med,G[j].med)};G.splice(j,1);j=i}}
+  // hai đoạn chữ nối nhau bằng vệt kéo dài (〜〜) là một câu
+  for(let i=0;i<G.length;i++)for(let j=0;j<G.length;j++){const p=G[i]&&G[i].t,q=G[j]&&G[j].t;
+    if(i!==j&&p&&q&&p[3]<q[1]&&K.some(k=>k.x>=p[0]&&k.x<=p[2]&&k.x>=q[0]&&k.x<=q[2]&&k.y0<=p[3]+40*u&&k.y0>=p[1]&&k.y1>=q[1]-40*u)){G[i]={t:join(p,q),med:G[i].med};G.splice(j,1);i=-1;break}}
+  return G.map(({t:[a,b,c,d],med})=>shapeOf(id,dark,u,a,b,c,d,med));
+}
+function shapeOf(id,dark,u,a,b,c,d,med){
+  const W=id.width,H=id.height;
+    // E: chỉ nét nằm trọn trong khung chữ mới bị xoá, nét viền bóng được giữ
+    const bx0=Math.max(0,a-2),by0=Math.max(0,b-2),bx1=Math.min(W-1,c+2),by1=Math.min(H-1,d+2),er=new Set(),vis=new Set();
+    for(let y=by0;y<=by1;y++)for(let x=bx0;x<=bx1;x++){const i=y*W+x;if(!dark[i]||vis.has(i))continue;
+      const px=[i];vis.add(i);let inside=true;
+      for(let n=0;n<px.length;n++){const X=px[n]%W,Y=px[n]/W|0;
+        for(let q=-1;q<=1;q++)for(let p=-1;p<=1;p++){const U=X+p,V=Y+q,j=V*W+U;if(U<0||V<0||U>=W||V>=H||!dark[j])continue;
+          if(U<bx0||U>bx1||V<by0||V>by1)inside=false;else if(!vis.has(j)){vis.add(j);px.push(j)}}}
+      if(inside)for(const k of px)er.add(k)}
+    // F: lòng bóng thoại, dò bằng tia từ giữa cụm chữ tới nét viền
+    const g=Math.round(3*u),wall=(X,Y)=>{for(let q=-g;q<=g;q++)for(let p=-g;p<=g;p++){const U=X+p,V=Y+q,j=V*W+U;if(U>=0&&V>=0&&U<W&&V<H&&dark[j]&&!er.has(j))return true}return false};
+    const cx=(a+c)/2,cy=(b+d)/2,A=(c-a)/2+Math.max(30*u,.5*(c-a)),B=(d-b)/2+Math.max(22*u,.25*(d-b)),R=[];
+    for(let k=0;k<180;k++){const co=Math.cos(k*Math.PI/90),si=Math.sin(k*Math.PI/90),max=1/Math.hypot(co/A,si/B);let l=0;
+      while(l<max){const X=Math.round(cx+co*(l+1)),Y=Math.round(cy+si*(l+1));if(X<0||Y<0||X>=W||Y>=H||wall(X,Y))break;l++}R.push(l)}
+    const Q=R.map((v,k)=>{const n=[];for(let o=-8;o<=8;o++)n.push(R[(k+o+180)%180]);n.sort((p,q)=>p-q);return Math.min(v,n[8]*1.12)});
+    const PX=Q.map((l,k)=>cx+Math.cos(k*Math.PI/90)*l).concat(bx0,bx1),PY=Q.map((l,k)=>cy+Math.sin(k*Math.PI/90)*l).concat(by0,by1),x=Math.max(0,Math.floor(Math.min(...PX))),y=Math.max(0,Math.floor(Math.min(...PY))),x1=Math.min(W-1,Math.ceil(Math.max(...PX))),y1=Math.min(H-1,Math.ceil(Math.max(...PY)));
+    const w=x1-x+1,h=y1-y+1,F=new Uint8Array(w*h),E=new Uint8Array(w*h);let area=0;
+    for(let j=0;j<h;j++)for(let i=0;i<w;i++){const dx=i+x-cx,dy=j+y-cy,k=(Math.round(Math.atan2(dy,dx)*90/Math.PI)+180)%180;if(Math.hypot(dx,dy)<=Q[k]){F[j*w+i]=1;area++}}
+    if(area<.6*(c-a)*(d-b))for(let j=b;j<=d;j++)for(let i=a;i<=c;i++)F[(j-y)*w+i-x]=1;
+    for(const k of er)for(let q=-3;q<=3;q++)for(let p=-3;p<=3;p++){const U=k%W+p,V=(k/W|0)+q,j=V*W+U;if(U>=x&&V>=y&&U<=x1&&V<=y1&&(!dark[j]||er.has(j)))E[(V-y)*w+U-x]=1}
+    const T=new Uint8Array(w*h),cs=[[],[],[]];
+    for(let j=0;j<h;j++)for(let i=0;i<w;i++)if(E[j*w+i])for(let q=-4;q<=4;q++)for(let p=-4;p<=4;p++){const J=j+q,I=i+p;if(J>=0&&J<h&&I>=0&&I<w)T[J*w+I]=1}
+    for(let Y=Math.max(0,b-3);Y<=Math.min(H-1,d+3);Y++)for(let X=Math.max(0,a-3);X<=Math.min(W-1,c+3);X++){const j=Y*W+X;if(!dark[j])for(let q=0;q<3;q++)cs[q].push(id.data[j*4+q])}
+    const fl=cs.map(v=>{v.sort((p,q)=>p-q);return v.length?v[v.length>>1]:255});
+    return{x,y,w,h,F,E,T,H:new Uint8Array(w*h),med,fl,tb:{x0:a-x,y0:b-y,x1:c-x,y1:d-y}};
+}
+function darkMap(id){const d=id.data,N=id.width*id.height,k=new Uint8Array(N);for(let i=0;i<N;i++)k[i]=.3*d[i*4]+.6*d[i*4+1]+.1*d[i*4+2]<170;return k}
+// vùng chữ do người dùng tự kéo khung: chỉ xoá nét chữ nằm trọn trong khung
+function manualShape(cv,x0,y0,x1,y1){
+  const id=cv.getContext('2d',{willReadFrequently:true}).getImageData(0,0,cv.width,cv.height),u=Math.max(.5,id.width/760);
+  x0=Math.max(0,x0);y0=Math.max(0,y0);x1=Math.min(id.width-1,x1);y1=Math.min(id.height-1,y1);
+  const b=shapeOf(id,darkMap(id),u,x0,y0,x1,y1,Math.round(Math.max(9*u,Math.min(x1-x0,y1-y0)/4)));
+  if(!b.E.includes(1))for(let j=b.tb.y0;j<=b.tb.y1;j++)for(let i=b.tb.x0;i<=b.tb.x1;i++)b.E[j*b.w+i]=b.T[j*b.w+i]=1;
+  return b;
+}
+// chạm vào chữ mà bộ dò kỹ không nhận: gom các nét chữ nhỏ gần điểm chạm thành một vùng
+function nearestText(id,X,Y){
+  const W=id.width,H=id.height,u=Math.max(.5,W/760),dark=darkMap(id),r=Math.round(60*u),x0=Math.max(0,Math.round(X-r)),y0=Math.max(0,Math.round(Y-r)),x1=Math.min(W-1,Math.round(X+r)),y1=Math.min(H-1,Math.round(Y+r)),seen=new Set(),C=[];
+  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const i=y*W+x;if(!dark[i]||seen.has(i))continue;
+    const px=[i];seen.add(i);let a=x,b=y,c=x,d=y,edge=false;
+    for(let n=0;n<px.length;n++){const k=px[n],p=k%W,q=k/W|0;a=Math.min(a,p);c=Math.max(c,p);b=Math.min(b,q);d=Math.max(d,q);
+      for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const P=p+dx,Q=q+dy,j=Q*W+P;if(P<0||Q<0||P>=W||Q>=H||!dark[j])continue;if(P<x0||P>x1||Q<y0||Q>y1){edge=true;continue}if(!seen.has(j)){seen.add(j);px.push(j)}}}
+    if(!edge&&Math.max(c-a,d-b)<=45*u&&px.length>=3)C.push({a,b,c,d})}
+  const dist=q=>Math.hypot(Math.max(q.a-X,0,X-q.c),Math.max(q.b-Y,0,Y-q.d));
+  C.sort((p,q)=>dist(p)-dist(q));if(!C.length||dist(C[0])>25*u)return null;
+  const g=[C[0]];let box={...C[0]},ch=true;
+  while(ch){ch=false;for(const q of C){if(g.includes(q))continue;
+    if(Math.max(q.a,box.a)-Math.min(q.c,box.c)<=16*u&&Math.max(q.b,box.b)-Math.min(q.d,box.d)<=12*u){g.push(q);box={a:Math.min(box.a,q.a),b:Math.min(box.b,q.b),c:Math.max(box.c,q.c),d:Math.max(box.d,q.d)};ch=true}}}
+  return shapeOf(id,dark,u,box.a,box.b,box.c,box.d,Math.round(Math.max(9*u,.5*Math.max(...g.map(q=>Math.max(q.c-q.a,q.d-q.b))))));
+}
+
+// xếp thứ tự đọc theo khung tranh: chia theo rãnh trắng ngang trước, rồi rãnh dọc
+function panelOrder(bs,rtl,id,box=[0,0,id.width,id.height]){
+  if(bs.length<2)return bs;
+  const[x0,y0,x1,y1]=box;
+  for(const v of[false,true]){
+    const a=v?y0:x0,b=v?y1:x1;let run=0;
+    for(let p=v?x0:y0;p<(v?x1:y1);p++){
+      let n=0;for(let t=a;t<b;t++)if(id.data[((v?t:p)*id.width+(v?p:t))*4]>200)n++;
+      run=n>=.99*(b-a)?run+1:0;if(run<4)continue;
+      const mid=q=>v?q.x+q.w/2:q.y+q.h/2,A=bs.filter(q=>mid(q)<p),B=bs.filter(q=>mid(q)>=p);
+      if(!A.length||!B.length)continue;
+      const ra=panelOrder(A,rtl,id,v?[x0,y0,p,y1]:[x0,y0,x1,p]),rb=panelOrder(B,rtl,id,v?[p,y0,x1,y1]:[x0,p,x1,y1]);
+      return v&&rtl?rb.concat(ra):ra.concat(rb);
+    }
+  }
+  // không có rãnh rõ: hai bóng ở xa nhau theo chiều ngang thì bóng cao hơn hẳn đọc trước
+  const pos=q=>({x:q.x+(q.tb.x0+q.tb.x1)/2,t:q.y+q.tb.y0,b:q.y+q.tb.y1,y:q.y+(q.tb.y0+q.tb.y1)/2});
+  return [...bs].sort((m,n)=>{const P=pos(m),Q=pos(n);
+    if(Math.abs(P.x-Q.x)>.35*id.width){if(P.t<Q.t-30&&P.b<Q.b+20)return -1;if(Q.t<P.t-30&&Q.b<P.b+20)return 1}
+    return P.t<Q.b&&Q.t<P.b?(rtl?Q.x-P.x:P.x-Q.x):P.t-Q.t});
 }
 function detectTap(X,Y,cv=S.base){
   const id=cv.getContext('2d',{willReadFrequently:true}).getImageData(0,0,cv.width,cv.height),u=Math.max(.5,cv.width/760);
   const dist=b=>Math.hypot(Math.max(b.x-X,0,X-b.x-b.w),Math.max(b.y-Y,0,Y-b.y-b.h));
   // chỉ lấy khung quanh cụm chữ gần chỗ chạm nên không bao giờ loang ra hình vẽ
   for(const loose of[false,true]){const b=textBlocks(id,loose).sort((p,q)=>dist(p)-dist(q))[0];if(b&&dist(b)<=45*u)return{...b,pending:1,tap:1}}
-  return null;
+  const t=nearestText(id,X,Y);return t&&{...t,pending:1,tap:1};
 }
 function addTapAt(X,Y){
   if(!S)return;
@@ -1059,36 +1167,37 @@ $('db').onclick=()=>{
 
 // khoanh vùng bằng cách kéo trên ảnh (SFX hoặc bóng thoại)
 const SXT='+ Thêm vùng SFX (kéo chọn trên ảnh)',BXT='+ Thêm bóng thoại (kéo chọn trên ảnh)';
-function endPick(){pick=false;dr=null;$('sel').hidden=true;$('res').hidden=false;$('sx').textContent=SXT;$('bx').textContent=BXT}
+const PB=()=>RV?RV.c:S.cur,RXT='+ Kéo chọn vùng chữ bị sót';
+function endPick(){pick=false;dr=null;$('sel').hidden=true;$('res').hidden=false;$('sx').textContent=SXT;$('bx').textContent=BXT;$('rx').textContent=RXT}
 function startPick(mode,msg){
-  if(!S)return log('Hãy bấm Thực hiện trước, rồi mới thêm vùng.');
+  if(!S&&!RV)return log('Hãy bấm Thực hiện trước, rồi mới thêm vùng.');
   if(pick)return endPick();
-  const v=$('sel');pick=mode;v.width=S.cur.width;v.height=S.cur.height;v.getContext('2d').drawImage(S.cur,0,0);
+  const v=$('sel'),B=PB();pick=mode;v.width=B.width;v.height=B.height;v.getContext('2d').drawImage(B,0,0);
   v.hidden=false;$('res').hidden=true;
-  $(mode==='x'?'sx':'bx').textContent='Huỷ chọn vùng';
+  $(mode==='x'?'sx':mode==='r'?'rx':'bx').textContent='Huỷ chọn vùng';
   log(msg);
 }
 $('sx').onclick=()=>startPick('x','Kéo ngón tay trên ảnh để khoanh sát quanh chữ SFX Nhật cần thay.');
+$('rx').onclick=()=>startPick('r','Kéo ngón tay trên ảnh để khoanh sát quanh chữ bị sót.');
 $('bx').onclick=()=>startPick('b','Kéo ngón tay trên ảnh để khoanh sát quanh bóng thoại còn thiếu.');
 const pt=e=>{const v=$('sel'),r=v.getBoundingClientRect();return[(e.clientX-r.left)*v.width/r.width,(e.clientY-r.top)*v.height/r.height]};
 $('sel').onpointerdown=e=>{e.preventDefault();$('sel').setPointerCapture(e.pointerId);dr={a:pt(e),b:pt(e)}};
 $('sel').onpointermove=e=>{
   if(!dr)return;dr.b=pt(e);
-  const v=$('sel'),x=v.getContext('2d');x.drawImage(S.cur,0,0);
+  const v=$('sel'),x=v.getContext('2d');x.drawImage(PB(),0,0);
   x.lineWidth=Math.max(3,v.width/200);x.strokeStyle='#e0e';x.strokeRect(dr.a[0],dr.a[1],dr.b[0]-dr.a[0],dr.b[1]-dr.a[1]);
 };
 $('sel').onpointerup=()=>{
   if(!dr)return;
-  const c=S.cur,x0=Math.max(0,Math.min(dr.a[0],dr.b[0])),y0=Math.max(0,Math.min(dr.a[1],dr.b[1])),x1=Math.min(c.width,Math.max(dr.a[0],dr.b[0])),y1=Math.min(c.height,Math.max(dr.a[1],dr.b[1]));
+  const c=PB(),x0=Math.max(0,Math.min(dr.a[0],dr.b[0])),y0=Math.max(0,Math.min(dr.a[1],dr.b[1])),x1=Math.min(c.width,Math.max(dr.a[0],dr.b[0])),y1=Math.min(c.height,Math.max(dr.a[1],dr.b[1]));
   const mode=pick;
   endPick();
   if(x1-x0<8||y1-y0<8)return log('Vùng chọn quá nhỏ, hãy thử lại.');
+  if(mode==='r')return addReviewRect(x0,y0,x1,y1);
   if(mode==='b'){
     const Lall=S.ti?parse($('tx').value).slice(1):parse($('tx').value),idx=S.bs.length;
     const line=Lall[idx]||'';
-    const bw=Math.round(x1-x0),bh=Math.round(y1-y0),F=new Uint8Array(bw*bh);
-    for(let Y=0;Y<bh;Y++)for(let X=0;X<bw;X++)F[Y*bw+X]=(X>=3&&Y>=3&&X<bw-3&&Y<bh-3)?1:0;
-    const b={x:Math.round(x0),y:Math.round(y0),w:bw,h:bh,F,H:new Uint8Array(bw*bh),med:Math.max(10,Math.round(bh/7)),fl:sampleFill(S.base,Math.round(x0),Math.round(y0),bw,bh),tb:{x0:Math.round(bw*.08),y0:Math.round(bh*.08),x1:Math.round(bw*.92),y1:Math.round(bh*.92)}};
+    const b=manualShape(S.base,Math.round(x0),Math.round(y0),Math.round(x1),Math.round(y1));
     const f=fit(c.getContext('2d'),line,b,{font:AE(line)||S.font,max:+$('mx').value,lh:+$('gl').value/100});
     S.bs.push(b);S.L.push(line);S.auto.push(f);S.k.push(100);if(S.lh)S.lh.push(100);if(S.f)S.f.push(AE(line));if(line)bake(b);else b.pending=1;
     S.sel={t:'b',i:S.bs.length-1};sync();render();
@@ -1098,7 +1207,7 @@ $('sel').onpointerup=()=>{
   S.sel={t:'x',i:S.sfx.length-1};sync();render();
   log('Đã thêm vùng SFX '+S.sfx.length+(S.sfx[S.sel.i].t?'.':'. Hãy nhập chữ SFX tiếng Việt vào ô phía trên ảnh.'));
 };
-$('sel').onpointercancel=()=>{dr=null;if(S&&pick){const v=$('sel');v.getContext('2d').drawImage(S.cur,0,0)}};
+$('sel').onpointercancel=()=>{dr=null;if((S||RV)&&pick){const v=$('sel');v.getContext('2d').drawImage(PB(),0,0)}};
 
 // Bước duyệt trước khi xoá chữ: nhận diện chỉ là phỏng đoán, trang nào cũng có thể có
 // vùng nhận nhầm (biển hiệu, mặt người, áo...) hoặc vùng bị gán sai dòng. Người dùng
@@ -1124,7 +1233,7 @@ function drawReview(){
   const x=c.getContext('2d');x.drawImage(RV.c,0,0);
   const id=x.getImageData(0,0,c.width,c.height),d=id.data,W=c.width,as=rvAssign();RV.as=as;
   RV.bs.forEach((b,i)=>{
-    for(let y=0;y<b.h;y++)for(let k=y*b.w,u=0;u<b.w;u++,k++)if(b.F[k]){
+    for(let y=0;y<b.h;y++)for(let k=y*b.w,u=0;u<b.w;u++,k++)if((b.T||b.F)[k]){
       const p=((y+b.y)*W+u+b.x)*4;
       if(RV.on[i]){d[p]=d[p]*.6+102;d[p+1]*=.6;d[p+2]=d[p+2]*.6+102}
       else{d[p]=d[p]*.5+95;d[p+1]=d[p+1]*.5+95;d[p+2]=d[p+2]*.5+95}
@@ -1206,7 +1315,7 @@ $('pv').onclick=()=>{
   if(!src)return log('Hãy chọn ảnh trước.');
   if(RV){drawReview();log('Đang ở bước duyệt: chạm vào vùng trên ảnh hoặc dòng trong danh sách để bật/tắt, xong thì bấm Áp dụng.');return}
   const{c,x,id}=prep(),fr=find(c,id),bs=fr.bs,d=id.data,W=id.width;
-  bs.forEach(b=>{for(let y=0;y<b.h;y++)for(let k=y*b.w,u=0;u<b.w;u++,k++)if(b.F[k]){const i=((y+b.y)*W+u+b.x)*4;d[i]=d[i]*.6+102;d[i+1]*=.6;d[i+2]=d[i+2]*.6+102}});
+  bs.forEach(b=>{for(let y=0;y<b.h;y++)for(let k=y*b.w,u=0;u<b.w;u++,k++)if((b.T||b.F)[k]){const i=((y+b.y)*W+u+b.x)*4;d[i]=d[i]*.6+102;d[i+1]*=.6;d[i+2]=d[i+2]*.6+102}});
   x.putImageData(id,0,0);
   x.font='bold '+Math.max(20,c.width/28)+'px VNFComic';x.textAlign='center';x.textBaseline='middle';x.lineWidth=5;x.strokeStyle='#fff';x.fillStyle='#a0a';
   bs.forEach((b,i)=>{const px=b.x+(b.tb.x0+b.tb.x1)/2,py=b.y+(b.tb.y0+b.tb.y1)/2;x.strokeText(i+1,px,py);x.fillText(i+1,px,py)});
