@@ -41,6 +41,11 @@ button.g{background:transparent;color:var(--ac);border:1px solid var(--ac)}
 .rrow .sw:disabled{opacity:.3;cursor:default}
 .rrow.pk{background:rgba(59,76,207,.14);outline:2px solid var(--ac);outline-offset:-2px;border-radius:8px}
 .r textarea{flex:2 1 120px;width:auto;min-height:72px;resize:vertical;line-height:1.35}
+#sw summary{cursor:pointer;font-weight:600;padding:8px 0;color:var(--mu)}
+#swl .rrow{cursor:default}
+#swl .rrow select{flex:1 1 100px;min-width:0}
+#swl .rrow .sw{width:34px}
+#swl .rrow .sw.dg{width:auto;padding:0 10px;background:#d33;border-color:#d33;color:#fff}
 ol{margin:6px 0 0;padding-left:22px;color:var(--mu);font-size:13px}
 .e{color:var(--mu);padding:40px 0;text-align:center}
 #sx,#ta{display:none!important}
@@ -69,10 +74,11 @@ ol{margin:6px 0 0;padding-left:22px;color:var(--mu);font-size:13px}
  <p id="st"></p>
 </div>
 <div class="c"><h2>Kết quả</h2>
+ <details class="tb" id="sw" open hidden><summary id="swt"></summary><div id="swl"></div></details>
  <div class="tb" id="tb" hidden>
   <div class="r"><label for="gs">Cỡ chữ lời thoại (chung): <b id="gv">100%</b></label><input type="range" id="gs" min="50" max="250" value="100"></div>
   <div class="r"><label for="gl">Khoảng cách giữa các hàng (chung): <b id="glv">100%</b></label><input type="range" id="gl" min="100" max="200" value="100"></div>
-  <div class="r"><label for="hw">Viền trắng quanh chữ (px)</label><input type="range" id="hw" min="0" max="8" value="0"></div>
+  <div class="r"><label for="hw">Viền trắng quanh chữ (px)</label><input type="range" id="hw" min="0" max="8" value="3"></div>
   <p class="s" id="sl"></p>
   <div id="ed" hidden>
    <div class="r" id="ebr"><label for="eb">Chữ lời thoại mục đang chọn</label><textarea id="eb" rows="3" placeholder="Gõ câu Việt thay vào chỗ chữ Nhật này. Bấm Enter để xuống dòng trong bóng thoại."></textarea></div>
@@ -644,11 +650,10 @@ function fit(ctx,t,b,o){
 function draw(ctx,r,b,k,o){
   const s=Math.max(5,r.s*k),lh=r.lh*k;
   ctx.font=s+'px '+R(o.font)+',VNFComic';ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';
-  r.ls.forEach((l,j)=>{
-    const X=b.x+r.ax,Y=b.y+r.ay-r.ls.length*lh/2+j*lh+lh/2;
-    if(o.hw>0){ctx.lineWidth=o.hw*2;ctx.strokeStyle='#fff';ctx.strokeText(l,X,Y)}
-    ctx.fillStyle=o.col;ctx.fillText(l,X,Y);
-  });
+  const P=j=>[b.x+r.ax,b.y+r.ay-r.ls.length*lh/2+j*lh+lh/2];
+  // viền trắng của mọi dòng vẽ trước rồi mới tô chữ: viền đè lên mực nền quanh chữ mới mà không cắt vào chữ dòng khác
+  if(o.hw>0){ctx.lineWidth=o.hw*2;ctx.strokeStyle='#fff';r.ls.forEach((l,j)=>ctx.strokeText(l,...P(j)))}
+  ctx.fillStyle=o.col;r.ls.forEach((l,j)=>ctx.fillText(l,...P(j)));
 }
 
 // hàng tiêu đề trên cùng: chữ nằm trên khung tranh đầu tiên, nền trắng
@@ -881,7 +886,7 @@ function putSfx(x,f,q,o){
 
 // thanh chỉnh: hiện khi đã có kết quả, theo mục đang chọn
 function sync(){
-  $('tb').hidden=!S;
+  drawSw();$('tb').hidden=!S;
   if(!S)return;
   const s=S.sel;
   $('ed').hidden=!s;
@@ -926,7 +931,7 @@ $('eb').oninput=()=>{const s=S&&S.sel;if(!s||s.t==='x')return;const v=$('eb').va
   // vùng thêm bằng cách chạm: chỉ khi bắt đầu gõ chữ Việt mới xoá chữ Nhật trong vùng đã khoanh (nướng vệt xoá vào ảnh nền)
   const b=S.bs[s.i];
   if(b&&b.pending&&v.trim()){const bx=S.base.getContext('2d'),bid=bx.getImageData(0,0,S.base.width,S.base.height);wipe(bid,b);bx.putImageData(bid,0,0);b.pending=0;$('db').hidden=true;log('Đã xoá chữ Nhật ở vùng vừa khoanh và thay bằng chữ của bạn. Chạm tiếp vào vùng chữ khác bị bỏ sót để thêm nữa.')}
-  S.L[s.i]=v;const tc=document.createElement('canvas').getContext('2d');S.auto[s.i]=fit(tc,v,S.bs[s.i],{font:(S.f&&S.f[s.i])||S.font,max:+$('mx').value,lh:effLh(s.i)});lazy()};
+  S.L[s.i]=v;const tc=document.createElement('canvas').getContext('2d');S.auto[s.i]=fit(tc,v,S.bs[s.i],{font:(S.f&&S.f[s.i])||S.font,max:+$('mx').value,lh:effLh(s.i)});drawSw();lazy()};
 $('ek').oninput=()=>{const s=S&&S.sel;if(!s)return;const v=+$('ek').value,f=cur();if(f)f.k=v;else if(s.t==='t')S.ti.k=v;else S.k[s.i]=v;lazy()};
 $('elh').oninput=()=>{const s=S&&S.sel;if(!s)return;const v=+$('elh').value,f=cur();if(f){f.lh=v;lazy()}else if(s.t==='t'){S.ti.lh=v;lazy()}else{S.lh=S.lh||S.bs.map(()=>100);S.lh[s.i]=v;const tc=document.createElement('canvas').getContext('2d');S.auto[s.i]=fit(tc,S.L[s.i],S.bs[s.i],{font:(S.f&&S.f[s.i])||S.font,max:+$('mx').value,lh:effLh(s.i)});lazy()}};
 $('ef').onchange=()=>{const s=S&&S.sel;if(!s)return;const v=$('ef').value,f=cur();if(f)f.f=v;else if(s.t==='t'){if(S.ti)S.ti.f=v}else{S.f=S.f||[];S.f[s.i]=v;const tc=document.createElement('canvas').getContext('2d');S.auto[s.i]=fit(tc,S.L[s.i],S.bs[s.i],{font:v||S.font,max:+$('mx').value,lh:effLh(s.i)})}lazy()};
@@ -1247,8 +1252,52 @@ function rvPick(i){
   rvSwap(RV.pk,i);
 }
 function rvClr(){for(const[a,b]of RV.sw.slice().reverse()){const t=RV.f[a];RV.f[a]=RV.f[b];RV.f[b]=t}RV.sw=[];RV.pk=null}
+// danh sách đổi chỗ lời thoại SAU khi đã áp dụng: giữ các dòng như ở bước duyệt, đổi chỗ xong ảnh cập nhật ngay
+var SWpk=null,SWn=0,SWdel=null,SWt=0;
+// bỏ một bóng thoại đã áp dụng: trả lại điểm ảnh gốc của vùng đó (chữ gốc hiện lại) và bỏ lời thoại
+function swDel(i){
+  if(!S||!S.bs[i])return;
+  const b=S.bs[i];
+  if(S.orig&&!b.pending)S.base.getContext('2d').putImageData(S.orig,0,0,b.x,b.y,b.w,b.h);
+  ['bs','L','auto','k','lh','f'].forEach(k=>{if(S[k])S[k].splice(i,1)});
+  clearTimeout(SWt);SWdel=null;SWpk=null;S.sel=null;sync();render();
+  log('Đã bỏ bóng '+(i+1)+(b.pending?'.':': chữ gốc ở vùng này được trả lại, không thay nữa.')+' Muốn để trống vùng đó thì xoá hết chữ trong ô lời thoại thay vì bấm ✕.');
+}
+function swFit(i){S.auto[i]=fit(document.createElement('canvas').getContext('2d'),S.L[i],S.bs[i],{font:(S.f&&S.f[i])||S.font,max:+$('mx').value,lh:effLh(i)})}
+function swSwap(a,b){
+  if(!S||a==null||b==null||a===b||!S.bs[a]||!S.bs[b])return;
+  [S.L[a],S.L[b]]=[S.L[b],S.L[a]];
+  S.f=S.f||S.bs.map(()=>'');[S.f[a],S.f[b]]=[S.f[b],S.f[a]];
+  for(const x of[a,b])if(S.bs[x].pending&&S.L[x].trim())bake(S.bs[x]);
+  swFit(a);swFit(b);SWpk=null;sync();lazy();
+  log('Đã đổi chỗ lời thoại giữa bóng '+(a+1)+' và bóng '+(b+1)+'. Lời thoại đi cùng font riêng của nó.');
+}
+function swPick(i){
+  if(SWpk==null){SWpk=i;drawSw();return log('Đã chọn bóng '+(i+1)+'. Bấm ⇄ ở bóng khác để đổi chỗ lời thoại với nó (bấm lại ⇄ ở chính bóng này để bỏ chọn).')}
+  if(SWpk===i){SWpk=null;drawSw();return log('Đã bỏ chọn.')}
+  swSwap(SWpk,i);
+}
+function drawSw(){
+  const w=$('sw');
+  if(!S||RV||!S.bs.length){w.hidden=true;SWpk=null;return}
+  if(SWn!==S.bs.length){SWn=S.bs.length;SWpk=null;SWdel=null}
+  w.hidden=false;$('swt').textContent='Đổi chỗ lời thoại giữa '+S.bs.length+' bóng (▲ ▼ ⇄ ✕)';
+  const mk=(tx,tip,fn,dis)=>{const bt=document.createElement('button');bt.type='button';bt.className='g sw';bt.textContent=tx;bt.title=tip;bt.setAttribute('aria-label',tip);bt.disabled=!!dis;bt.onclick=e=>{e.stopPropagation();fn()};return bt};
+  $('swl').replaceChildren(...S.bs.map((b,i)=>{
+    const div=document.createElement('div'),pk=SWpk===i;div.className='rrow'+(pk?' pk':'');
+    const bb=document.createElement('b');bb.textContent='Bóng '+(i+1);
+    const sp=document.createElement('span'),ln=(S.L[i]||'').replace(/\|/g,' ');sp.textContent=ln?(ln.length>60?ln.slice(0,60)+'…':ln):'— chưa có dòng —';
+    const fsel=document.createElement('select');fsel.setAttribute('aria-label','Font cho bóng thoại '+(i+1));
+    fillFont(fsel,(S.f&&S.f[i])||'');
+    fsel.onchange=()=>{S.f=S.f||S.bs.map(()=>'');S.f[i]=fsel.value;swFit(i);lazy()};
+    const ar=SWdel===i,xb=mk(ar?'Xoá?':'✕',ar?'Bấm lần nữa để bỏ bóng này':'Bỏ bóng thoại này',()=>{if(SWdel===i)return swDel(i);SWdel=i;clearTimeout(SWt);SWt=setTimeout(()=>{SWdel=null;drawSw()},4000);drawSw();log('Bấm “Xoá?” lần nữa để bỏ bóng '+(i+1)+': chữ gốc ở vùng này sẽ được trả lại.')});
+    if(ar)xb.classList.add('dg');
+    div.append(bb,sp,xb,fsel,mk('▲','Đổi chỗ lời thoại với bóng phía trên',()=>swSwap(i,i-1),i<1),mk('▼','Đổi chỗ lời thoại với bóng phía dưới',()=>swSwap(i,i+1),i>=S.bs.length-1),mk('⇄',pk?'Bỏ chọn (bấm lại ⇄)':'Chọn để đổi chỗ với bóng khác',()=>swPick(i)));
+    return div;
+  }));
+}
 function drawReview(){
-  if(RV.pk!=null&&!RV.on[RV.pk])RV.pk=null;
+  $('sw').hidden=true;if(RV.pk!=null&&!RV.on[RV.pk])RV.pk=null;
   const c=document.createElement('canvas');c.width=RV.c.width;c.height=RV.c.height;
   const x=c.getContext('2d');x.drawImage(RV.c,0,0);
   const id=x.getImageData(0,0,c.width,c.height),d=id.data,W=c.width,as=rvAssign();RV.as=as;
@@ -1320,12 +1369,12 @@ $('ap').onclick=async()=>{
   if(!B.length&&!ti)return log('Chưa vùng nào đang bật có dòng thoại. Hãy bật ít nhất một vùng ở bước duyệt.');
   log('Đang thay chữ…');await tick();
   const x=c.getContext('2d'),id=x.getImageData(0,0,c.width,c.height);
-  B.forEach(b=>wipe(id,b));x.putImageData(id,0,0);
+  const og=new ImageData(new Uint8ClampedArray(id.data),id.width,id.height);B.forEach(b=>wipe(id,b));x.putImageData(id,0,0);
   const fo={font:fontName,max:+$('mx').value,lh:+$('gl').value/100},auto=B.map((b,i)=>fit(x,bl[i],b,Bf[i]?Object.assign({},fo,{font:Bf[i]}):fo)),bad=auto.filter(a=>a.bad).length;
   // giữ mọi vùng SFX nhận diện được làm vùng chờ: chưa dịch, chỉ khi chạm vào mới dịch (dòng SFX gõ sẵn chỉ điền trước, chưa áp dụng)
   const X=parseX($('tx').value);
   let sx=order(sxRaw.slice(),$('rd').value==='rtl');
-  S={base:c,bs:B,L:bl,auto,f:Bf,k:B.map(()=>100),lh:B.map(()=>100),X,sfx:sx.map((s,i)=>({x:s.x,y:s.y,w:s.w,h:s.h,mk:s.mk,gh:s.gh,t:X[i]||'',on:false,k:120,lh:100,r:0,m:4,st:'solid',f:'',c:s.c||'#000000'})),ti,font:fontName,sel:null,cur:null};
+  S={base:c,orig:og,bs:B,L:bl,auto,f:Bf,k:B.map(()=>100),lh:B.map(()=>100),X,sfx:sx.map((s,i)=>({x:s.x,y:s.y,w:s.w,h:s.h,mk:s.mk,gh:s.gh,t:X[i]||'',on:false,k:120,lh:100,r:0,m:4,st:'solid',f:'',c:s.c||'#000000'})),ti,font:fontName,sel:null,cur:null};
   RV=null;$('rv').hidden=true;endPick();sync();render();
   log('Xong: đã thay '+(ti?'tiêu đề + ':'')+B.length+' bóng thoại.'+(starved?' '+starved+' vùng đang bật nhưng không có dòng thoại nên vẫn giữ nguyên tiếng Nhật — thêm dòng hoặc tắt vùng đó rồi làm lại.':'')+(unused>0?' Còn '+unused+' dòng chưa dùng đến (số dòng nhiều hơn số vùng đang bật).':'')+(bad?' '+bad+' bóng thoại quá nhỏ nên chữ bị thu nhỏ hết cỡ.':'')+(S.sfx.length?' Nhận diện được '+S.sfx.length+' vùng SFX nhưng vẫn để nguyên tiếng Nhật — chạm vào từng vùng SFX trên ảnh để dịch vùng đó.':'')+' Chạm vào tiêu đề hoặc bóng thoại trên ảnh để thay chữ và chỉnh riêng cỡ chữ, font cho từng lời thoại. Máy còn sót bóng nào thì chạm thẳng vào bóng đó rồi gõ chữ Việt.');
 };
