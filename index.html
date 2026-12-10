@@ -40,6 +40,7 @@ button.g{background:transparent;color:var(--ac);border:1px solid var(--ac)}
 .rrow .sw{flex:0 0 auto;width:38px;min-height:36px;padding:0;font-size:16px;line-height:1}
 .rrow .sw:disabled{opacity:.3;cursor:default}
 .rrow.pk{background:rgba(59,76,207,.14);outline:2px solid var(--ac);outline-offset:-2px;border-radius:8px}
+.r textarea{flex:2 1 120px;width:auto;min-height:72px;resize:vertical;line-height:1.35}
 ol{margin:6px 0 0;padding-left:22px;color:var(--mu);font-size:13px}
 .e{color:var(--mu);padding:40px 0;text-align:center}
 #sx,#ta{display:none!important}
@@ -74,7 +75,7 @@ ol{margin:6px 0 0;padding-left:22px;color:var(--mu);font-size:13px}
   <div class="r"><label for="hw">Viền trắng quanh chữ (px)</label><input type="range" id="hw" min="0" max="8" value="0"></div>
   <p class="s" id="sl"></p>
   <div id="ed" hidden>
-   <div class="r" id="ebr"><label for="eb">Chữ lời thoại mục đang chọn</label><input type="text" id="eb" placeholder="Gõ câu Việt thay vào chỗ chữ Nhật này (dùng | để ngắt dòng)"></div>
+   <div class="r" id="ebr"><label for="eb">Chữ lời thoại mục đang chọn</label><textarea id="eb" rows="3" placeholder="Gõ câu Việt thay vào chỗ chữ Nhật này. Bấm Enter để xuống dòng trong bóng thoại."></textarea></div>
    <div class="r"><label for="ek">Cỡ chữ mục đang chọn</label><input type="range" id="ek" min="30" max="300" value="100"></div>
    <div class="r"><label for="elh">Khoảng cách giữa các hàng mục đang chọn</label><input type="range" id="elh" min="100" max="200" value="100"></div>
    <div class="r"><label for="ef">Font mục đang chọn</label><select id="ef"></select></div>
@@ -889,7 +890,7 @@ function sync(){
   const f=s.t==='x'?S.sfx[s.i]:null;
   $('ex').hidden=!f;
   $('ebr').hidden=!!f; // SFX đã có ô chữ riêng (#et) trong khung SFX; bóng thoại/tiêu đề dùng ô chữ lời thoại
-  if(!f)$('eb').value=s.t==='t'?S.ti.t:S.L[s.i];
+  if(!f)$('eb').value=((s.t==='t'?S.ti.t:S.L[s.i])||'').replace(/\|/g,'\n'); // dấu | trong chữ hiện thành xuống dòng thật
   $('ek').value=f?f.k:(s.t==='t'?S.ti.k:S.k[s.i]);
   $('elh').value=f?(f.lh||100):(s.t==='t'?(S.ti.lh||100):(S.lh?S.lh[s.i]:100));
   fillFont($('ef'),f?(f.f||''):(s.t==='t'?(S.ti.f||''):(S.f?S.f[s.i]||'':'')));
@@ -920,7 +921,7 @@ $('hw').oninput=lazy;$('cl').oninput=lazy;
 const cur=()=>S&&S.sel&&S.sel.t==='x'?S.sfx[S.sel.i]:null;
 // thay chữ của bóng thoại/tiêu đề đang chọn: câu Việt gõ vào sẽ thay vào đúng chỗ chữ Nhật
 // của mục đó; bóng thoại tự căn lại cỡ chữ cho vừa bóng với font và giãn dòng hiện tại của nó
-$('eb').oninput=()=>{const s=S&&S.sel;if(!s||s.t==='x')return;const v=$('eb').value;
+$('eb').oninput=()=>{const s=S&&S.sel;if(!s||s.t==='x')return;const v=$('eb').value.replace(/\r?\n/g,'|'); // Enter = ngắt dòng (bên trong vẫn lưu bằng |)
   if(s.t==='t'){S.ti.t=v;lazy();return}
   // vùng thêm bằng cách chạm: chỉ khi bắt đầu gõ chữ Việt mới xoá chữ Nhật trong vùng đã khoanh (nướng vệt xoá vào ảnh nền)
   const b=S.bs[s.i];
